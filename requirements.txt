@@ -1,7 +1,12 @@
-flask>=2.0
-requests>=2.25
+# Core — LLM chat over any OpenAI-compatible endpoint
+flask>=2.0          # web UI + JSON API (also provides Jinja2)
+requests>=2.25      # talks to the OpenAI-compatible endpoint (raw, so custom samplers pass through)
+jinja2>=3.0         # local chat-template rendering (ships with Flask; listed for clarity)
+
+# Long-term memory (optional — only needed if you enable memory save/inject)
 sentence-transformers>=2.2
 numpy>=1.21
+
 # Speech (optional — install only if using voice features)
 faster-whisper>=1.0
 pyttsx3>=2.90

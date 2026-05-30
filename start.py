@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
-"""AutoType v1.02 — python start.py"""
-import json,re,threading,webbrowser,time,sys,os,uuid,glob,socket
+"""AutoType v2.0 — OpenAI-compatible LLM chat terminal.  Run:  python start.py"""
+import json,threading,webbrowser,time,sys,os,uuid,glob,socket
 from datetime import datetime
 
 try:
     from flask import Flask,render_template,request,jsonify,Response,stream_with_context,send_from_directory
 except ImportError:
-    os.system(f"{sys.executable} -m pip install flask requests --quiet")
+    os.system(f"{sys.executable} -m pip install flask requests jinja2 --quiet")
     from flask import Flask,render_template,request,jsonify,Response,stream_with_context,send_from_directory
 try: import requests as R
 except ImportError:
     os.system(f"{sys.executable} -m pip install requests --quiet"); import requests as R
 
+import llm_engine as LE  # OpenAI-compatible engine: sampling, context cropping, think parsing
+
 BASE=os.path.dirname(os.path.abspath(__file__))
 app=Flask(__name__)
 DATA=os.path.join(BASE,"data");PRESETS=os.path.join(DATA,"presets");CHATS=os.path.join(DATA,"chats")
 ACTIVE_ID_P=os.path.join(DATA,"active_id.txt");CUSTOM_P=os.path.join(DATA,"customization.json")
+SETTINGS_P=os.path.join(DATA,"settings.json")  # persisted connection + sampler settings
 IMAGES=os.path.join(BASE,"images")
 for d in [PRESETS,CHATS,IMAGES,os.path.join(DATA,"memory")]: os.makedirs(d,exist_ok=True)
 
@@ -29,43 +32,16 @@ def get_ltm():
             from memory import LongTermMemory; _ltm=LongTermMemory()
     return _ltm
 
-TP=["qwen3","deepseek-r1","qwq","gpt-oss","o1","o3"]
-# "eng" tag: which engines support the param. o=ollama, l=llamacpp, ol=both
-PD={
- "temperature":{"type":"float","default":0.8,"min":0.0,"max":2.0,"step":0.05,"cat":"sampling","desc":"Randomness","eng":"ol"},
- "top_k":{"type":"int","default":40,"min":0,"max":200,"step":1,"cat":"sampling","desc":"Token pool","eng":"ol"},
- "top_p":{"type":"float","default":0.9,"min":0.0,"max":1.0,"step":0.05,"cat":"sampling","desc":"Nucleus","eng":"ol"},
- "min_p":{"type":"float","default":0.0,"min":0.0,"max":1.0,"step":0.01,"cat":"sampling","desc":"Min prob","eng":"ol"},
- "typical_p":{"type":"float","default":1.0,"min":0.0,"max":1.0,"step":0.05,"cat":"sampling","desc":"Typical","eng":"o"},
- "tfs_z":{"type":"float","default":1.0,"min":0.0,"max":2.0,"step":0.1,"cat":"sampling","desc":"Tail-free","eng":"o"},
- "mirostat":{"type":"int","default":0,"min":0,"max":2,"step":1,"cat":"mirostat","desc":"Mode","eng":"o"},
- "mirostat_tau":{"type":"float","default":5.0,"min":0.0,"max":10.0,"step":0.1,"cat":"mirostat","desc":"Tau","eng":"o"},
- "mirostat_eta":{"type":"float","default":0.1,"min":0.0,"max":1.0,"step":0.01,"cat":"mirostat","desc":"Eta","eng":"o"},
- "repeat_penalty":{"type":"float","default":1.0,"min":0.0,"max":2.0,"step":0.05,"cat":"penalties","desc":"Repeat","eng":"ol"},
- "repeat_last_n":{"type":"int","default":64,"min":-1,"max":4096,"step":1,"cat":"penalties","desc":"Lookback","eng":"o"},
- "presence_penalty":{"type":"float","default":0.0,"min":-2.0,"max":2.0,"step":0.1,"cat":"penalties","desc":"Presence","eng":"ol"},
- "frequency_penalty":{"type":"float","default":0.0,"min":-2.0,"max":2.0,"step":0.1,"cat":"penalties","desc":"Frequency","eng":"ol"},
- "penalize_newline":{"type":"bool","default":True,"cat":"penalties","desc":"Penalize NL","eng":"o"},
- "num_predict":{"type":"int","default":-1,"min":-2,"max":32768,"step":1,"cat":"generation","desc":"Max tokens (Ollama)","eng":"o"},
- "max_tokens":{"type":"int","default":2048,"min":1,"max":32768,"step":1,"cat":"generation","desc":"Max tokens (llama.cpp)","eng":"l"},
- "num_ctx":{"type":"int","default":2048,"min":256,"max":131072,"step":256,"cat":"generation","desc":"Context window","eng":"o"},
- "num_keep":{"type":"int","default":-1,"min":-1,"max":65536,"step":1,"cat":"generation","desc":"Keep","eng":"o"},
- "seed":{"type":"int","default":0,"min":0,"max":999999999,"step":1,"cat":"generation","desc":"Seed","eng":"ol"},
- "stop":{"type":"list","default":[],"cat":"generation","desc":"Stop seqs","eng":"ol"},
- "num_batch":{"type":"int","default":512,"min":1,"max":4096,"step":1,"cat":"runtime","desc":"Batch","eng":"o"},
- "num_gpu":{"type":"int","default":-1,"min":-1,"max":999,"step":1,"cat":"runtime","desc":"GPU layers","eng":"o"},
- "main_gpu":{"type":"int","default":0,"min":0,"max":16,"step":1,"cat":"runtime","desc":"Main GPU","eng":"o"},
- "num_thread":{"type":"int","default":0,"min":0,"max":256,"step":1,"cat":"runtime","desc":"Threads","eng":"o"},
- "numa":{"type":"bool","default":False,"cat":"runtime","desc":"NUMA","eng":"o"},
- "low_vram":{"type":"bool","default":False,"cat":"runtime","desc":"Low VRAM","eng":"o"},
- "use_mmap":{"type":"bool","default":True,"cat":"runtime","desc":"Mmap","eng":"o"},
- "use_mlock":{"type":"bool","default":False,"cat":"runtime","desc":"Mlock","eng":"o"},
-}
-CFG={"ollama_host":"http://localhost:11434","llamacpp_host":"http://localhost:8080",
- "engine":"ollama","model":"","system_prompt":"","keep_alive":"5m",
- "think_enabled":True,"think_visible":False,"show_stats":False,"is_thinking_model":False,
- "chat_template":""}
+# Sampler/generation parameter definitions + connection defaults live in the
+# OpenAI-compatible engine module so the pure logic stays testable.
+PD=LE.PARAM_DEFS
+CFG=dict(LE.DEFAULT_CFG)
+# PO = user param overrides (key -> value). MDFL kept empty: OpenAI endpoints
+# expose no per-model default params to import, unlike the old Ollama Modelfile.
 PO,MDFL={},{}
+# Connection/behaviour keys persisted + accepted on /api/config (strings).
+CFG_STR_KEYS=("base_url","api_key","model","username","system_prompt","chat_template")
+CFG_BOOL_KEYS=("think_enabled","think_visible","show_stats","render_template_locally","is_thinking_model")
 
 THEMES={
  "ss2":{"--g":"#6688cc","--gd":"#3a4a7a","--gk":"#1e2844","--bg":"#06060e","--bgp":"#0a0e1a","--bgi":"#080912","--bd":"#1a2040","--r":"#cc2233","--c":"#5577bb","--o":"#7799dd","--p":"#8888cc","--mem":"#5599dd","--ri":"#cc2233","--accent":"#4466aa","label":"System Shock 2"},
@@ -88,7 +64,7 @@ THEMES={
 }
 
 CUST_D={"llm_name":"AI","heading_mode":"text","heading_image":"images/heading.png","theme":"ss2",
-    "nav_visible":True,"crt_effect":True,"sound_enabled":False,"pc_speaker":False,"engine":"ollama",
+    "nav_visible":True,"crt_effect":True,"sound_enabled":False,"pc_speaker":False,
     "brightness":100,"classic_steam":False}
 def load_cust():
     d=dict(CUST_D)
@@ -100,8 +76,25 @@ def load_cust():
 def save_cust(d):
     with open(CUSTOM_P,"w") as f: json.dump(d,f,indent=2)
 CUST=load_cust()
-# Restore engine from persistent config
-if "engine" in CUST: CFG["engine"]=CUST["engine"]
+
+# ── Settings persistence ──────────────────────────────────────────
+# Connection, behaviour and sampler overrides are saved to disk so the endpoint,
+# model name, system prompt and sampler preset survive restarts.
+def save_settings():
+    try:
+        with open(SETTINGS_P,"w") as f: json.dump({"cfg":CFG,"param_overrides":PO},f,indent=2)
+    except Exception as e:
+        print(f"[settings] save failed: {e}")
+def load_settings():
+    global PO
+    if not os.path.exists(SETTINGS_P): return
+    try:
+        with open(SETTINGS_P) as f: d=json.load(f)
+    except Exception: return
+    for k,v in (d.get("cfg") or {}).items():
+        if k in CFG: CFG[k]=v
+    PO={k:v for k,v in (d.get("param_overrides") or {}).items() if k in PD}
+load_settings()
 
 # ══════════════════════════════════════════════════════════════════
 # CHAT SYSTEM — Every chat is a file. Active ID tracked separately.
@@ -196,135 +189,49 @@ def _list_all_chats():
 
 # ── Helpers ───────────────────────────────────────────────────────
 def eff(k):
+    """Effective value of a sampler param: user override (PO) → engine default."""
     if k in PO: return PO[k]
-    if k in MDFL: return MDFL[k]
     return PD[k]["default"]
 
-def _unescape(s):
-    """Process escape sequences in stop tokens: \\n → newline, \\t → tab, etc."""
-    return s.replace("\\n","\n").replace("\\t","\t").replace("\\r","\r").replace("\\\\","\\")
+def eff_all():
+    return {k:eff(k) for k in PD}
 
-def _reescape(s):
-    """Re-escape special chars for display: newline → \\n, tab → \\t, etc."""
-    return s.replace("\\","\\\\").replace("\n","\\n").replace("\t","\\t").replace("\r","\\r")
+# Stop-token escape helpers + think stripping delegate to the engine so there is
+# a single source of truth (past reasoning must never re-enter the prompt).
+_unescape=LE.unescape
+_reescape=LE.reescape
+strip_think=LE.strip_think
 
-def build_ollama_opts():
-    """Build Ollama options dict — only send params explicitly overridden by user (PO) or model defaults (MDFL).
-    Skip hardcoded PD defaults so Ollama uses the model's own Modelfile values,
-    which is critical for custom models created via 'ollama create'."""
-    o={}
-    for k,p in PD.items():
-        if 'o' not in p.get("eng","o"): continue
-        if k not in PO and k not in MDFL: continue
-        v=eff(k)
-        if k=="stop":
-            if v: o["stop"]=v
-            continue
-        o[k]=v
-    return o
+def build_sampler():
+    """Effective sampler/generation params, ready to merge into the request body
+    at the top level with the exact wording each backend expects."""
+    return LE.build_sampler_params(eff_all())
 
-def build_llamacpp_opts():
-    """Build llama.cpp /v1/chat/completions params — only params tagged with 'l' in eng."""
-    o={}
-    for k,p in PD.items():
-        if 'l' not in p.get("eng","o"): continue
-        v=eff(k)
-        if k=="stop":
-            if v: o["stop"]=v
-            continue
-        if k=="max_tokens":
-            if v and v>0: o["max_tokens"]=v
-            continue
-        o[k]=v
-    return o
-def parse_params(s):
-    p,st={},[]
-    if not s: return p
-    for line in s.strip().split("\n"):
-        line=line.strip()
-        if not line or line.startswith("#"): continue
-        parts=line.split(None,1)
-        if len(parts)!=2: continue
-        k,v=parts[0].strip(),parts[1].strip().strip('"').strip("'")
-        if k=="stop": st.append(_unescape(v));continue
-        if k in PD:
-            try:
-                if PD[k]["type"]=="int": p[k]=int(v)
-                elif PD[k]["type"]=="float": p[k]=float(v)
-                elif PD[k]["type"]=="bool": p[k]=v.lower() in ("true","1","yes")
-            except: pass
-    if st: p["stop"]=st
-    return p
-def det_think(n,d=None):
-    nl=n.lower()
-    for pat in TP:
-        if pat in nl: return True
-    if d:
-        for pat in TP:
-            if pat in (d.get("family") or "").lower(): return True
-    return False
-def strip_think(c):
-    if not c: return c
-    c=re.sub(r'<think>[\s\S]*?</think>\s*','',c,flags=re.DOTALL)
-    c=re.sub(r'<think>[\s\S]*$','',c,flags=re.DOTALL)
-    return c.strip()
 def process_sys(sp):
+    """Substitute <|DATE|> in the system prompt with a friendly current datetime."""
     if not sp: return sp
     now=datetime.now()
     h=now.strftime("%I:%M %p").lower().lstrip('0')
     day=now.day;suf="th" if 11<=day<=13 else {1:"st",2:"nd",3:"rd"}.get(day%10,"th")
     return sp.replace("<|DATE|>",f"{h} {now.strftime('%B')} {day}{suf}, {now.year}")
-def get_models():
-    try: r=R.get(f"{CFG['ollama_host']}/api/tags",timeout=5);r.raise_for_status();return r.json().get("models",[])
-    except: return []
-def fetch_info(n):
-    try:
-        r=R.post(f"{CFG['ollama_host']}/api/show",json={"name":n,"verbose":True},timeout=15);r.raise_for_status();return r.json()
-    except: return None
-def extract_sys(info):
-    s=info.get("system","")
-    if s: return s.strip()
-    mf=info.get("modelfile","")
-    if mf:
-        m=re.search(r'SYSTEM\s+"""(.*?)"""|SYSTEM\s+"(.*?)"|SYSTEM\s+(.+?)$',mf,re.DOTALL|re.MULTILINE)
-        if m: return (m.group(1) or m.group(2) or m.group(3) or "").strip()
-    return ""
+
 def get_lan_ip():
     try: s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);s.connect(("8.8.8.8",80));ip=s.getsockname()[0];s.close();return ip
     except: return "127.0.0.1"
+
 def get_cfg_state():
-    return {"connection":{k:CFG[k] for k in ("ollama_host","llamacpp_host","engine","model","system_prompt","keep_alive","chat_template")},
-        "toggles":{k:CFG[k] for k in ("think_enabled","think_visible","show_stats")},"param_overrides":dict(PO)}
+    """Snapshot of the live config for presets (connection + toggles + overrides)."""
+    return {"connection":{k:CFG[k] for k in ("base_url","api_key","model","username","system_prompt","context_size","crop_threshold","chat_template","render_template_locally")},
+        "toggles":{k:CFG[k] for k in ("think_enabled","think_visible","show_stats","is_thinking_model")},"param_overrides":dict(PO)}
+
 def apply_cfg_state(st):
     global PO
     for k,v in st.get("connection",{}).items():
         if k in CFG: CFG[k]=v
     for k,v in st.get("toggles",{}).items():
         if k in CFG: CFG[k]=v
-    PO=dict(st.get("param_overrides",{}))
-
-def trim_messages_to_context(msgs, num_ctx, sys_tokens=0):
-    """
-    Trim messages from the FRONT to fit within num_ctx.
-    Rough estimate: 1 token ≈ 4 chars. Keeps most recent messages.
-    sys_tokens: estimated tokens used by system prompt + memory injection.
-    """
-    budget = num_ctx - sys_tokens - 200  # Reserve 200 for response overhead
-    if budget <= 0: budget = num_ctx // 2
-
-    # Walk backwards, accumulating token estimate
-    kept = []
-    total = 0
-    for msg in reversed(msgs):
-        content = msg.get("content","")
-        est_tokens = len(content) // 4 + 4  # +4 for role overhead
-        if total + est_tokens > budget and kept:
-            break  # Stop adding older messages
-        kept.append(msg)
-        total += est_tokens
-
-    kept.reverse()
-    return kept
+    PO={k:v for k,v in st.get("param_overrides",{}).items() if k in PD}
+    save_settings()
 
 # ── Routes ────────────────────────────────────────────────────────
 @app.route("/")
@@ -334,51 +241,29 @@ def serve_img(fn): return send_from_directory(IMAGES,fn)
 
 @app.route("/api/models",methods=["GET"])
 def api_models():
-    eng=CFG.get("engine","ollama")
-    if eng=="llamacpp":
-        # llama.cpp /v1/models endpoint
-        ms=[]
-        try:
-            r=R.get(f"{CFG['llamacpp_host']}/v1/models",timeout=5);r.raise_for_status()
-            for m in r.json().get("data",[]):
-                mid=m.get("id","unknown")
-                ms.append({"name":mid,"size":0,"parameter_size":"","quantization":"","family":"gguf","is_thinking":det_think(mid)})
-        except: pass
-        return jsonify({"models":ms,"current":CFG["model"],"engine":"llamacpp"})
-    else:
-        return jsonify({"models":[{"name":m.get("name",""),"size":m.get("size",0),
-            "parameter_size":m.get("details",{}).get("parameter_size",""),
-            "quantization":m.get("details",{}).get("quantization_level",""),
-            "family":m.get("details",{}).get("family",""),
-            "is_thinking":det_think(m.get("name",""),m.get("details",{}))} for m in get_models()],
-            "current":CFG["model"],"engine":"ollama"})
-
-@app.route("/api/model_info",methods=["POST"])
-def api_model_info():
-    info=fetch_info(request.json.get("model",""))
-    if not info: return jsonify({"error":"Fail"}),400
-    return jsonify({"template":info.get("template",""),"parameters_raw":info.get("parameters",""),
-        "system_prompt":extract_sys(info),"details":info.get("details",{})})
+    """List models from the OpenAI-compatible endpoint (GET {base}/models)."""
+    try: ids=LE.list_models(CFG["base_url"],CFG["api_key"])
+    except Exception: ids=[]
+    # Always surface the configured model name even if the server doesn't list it.
+    if CFG.get("model") and CFG["model"] not in ids: ids=[CFG["model"]]+ids
+    models=[{"name":mid,"is_thinking":LE.detect_thinking_model(mid)} for mid in ids]
+    return jsonify({"models":models,"current":CFG["model"]})
 
 @app.route("/api/select_model",methods=["POST"])
 def api_select_model():
-    global MDFL
-    n=request.json.get("model","");CFG["model"]=n;MDFL={}
-    eng=CFG.get("engine","ollama")
-    if eng=="llamacpp":
-        # llama.cpp: no /api/show equivalent, just set model name
-        CFG["is_thinking_model"]=det_think(n)
-        return jsonify({"status":"ok","model":n,"model_defaults":{},"model_system":"",
-            "template":"","is_thinking_model":CFG["is_thinking_model"],"engine":"llamacpp"})
-    # Ollama
-    info=fetch_info(n)
-    if info:
-        MDFL=parse_params(info.get("parameters",""))
-        CFG["is_thinking_model"]=det_think(n,info.get("details",{}))
-        return jsonify({"status":"ok","model":n,"model_defaults":MDFL,"model_system":extract_sys(info),
-            "template":info.get("template",""),"is_thinking_model":CFG["is_thinking_model"],"engine":"ollama"})
-    CFG["is_thinking_model"]=det_think(n)
-    return jsonify({"status":"ok","model":n,"model_defaults":{},"is_thinking_model":CFG["is_thinking_model"],"engine":"ollama"})
+    """Set the active model name; auto-detect whether it's a thinking model."""
+    n=(request.json.get("model","") or "").strip()
+    CFG["model"]=n
+    CFG["is_thinking_model"]=LE.detect_thinking_model(n)
+    save_settings()
+    return jsonify({"status":"ok","model":n,"model_defaults":{},
+        "is_thinking_model":CFG["is_thinking_model"]})
+
+@app.route("/api/test_connection",methods=["GET","POST"])
+def api_test_connection():
+    """Probe the endpoint for the 'TEST' button + connection indicator."""
+    res=LE.test_connection(CFG["base_url"],CFG["api_key"])
+    return (jsonify(res),200) if res["ok"] else (jsonify(res),503)
 
 @app.route("/api/config",methods=["GET","POST"])
 def api_config():
@@ -388,36 +273,40 @@ def api_config():
             v=eff(k)
             if k=="stop" and isinstance(v,list): e[k]=[_reescape(t) for t in v]
             else: e[k]=v
-            s[k]="user" if k in PO else("model" if k in MDFL else "default")
-        return jsonify({**CFG,"params":e,"sources":s,"model_defaults":MDFL,"param_defs":PD,
+            s[k]="user" if k in PO else "default"
+        return jsonify({**CFG,"params":e,"sources":s,"model_defaults":{},"param_defs":PD,
+            "param_categories":LE.PARAM_CATEGORIES,
             "lan_ip":get_lan_ip(),"port":7865,"hostname":socket.gethostname()})
-    data=request.json
-    for k in ("ollama_host","llamacpp_host","engine","model","system_prompt","keep_alive","chat_template"):
+    data=request.json or {}
+    for k in CFG_STR_KEYS:
         if k in data: CFG[k]=data[k]
-    for k in ("think_enabled","think_visible","show_stats"):
+    for k in CFG_BOOL_KEYS:
         if k in data: CFG[k]=bool(data[k])
+    if "context_size" in data:
+        try: CFG["context_size"]=max(256,int(data["context_size"]))
+        except (TypeError,ValueError): pass
+    if "crop_threshold" in data:
+        try:
+            ct=float(data["crop_threshold"])
+            if ct>1: ct=ct/100.0  # accept either a percent (95) or a fraction (0.95)
+            CFG["crop_threshold"]=min(1.0,max(0.05,ct))
+        except (TypeError,ValueError): pass
     if "params" in data:
         PO.clear()
-        for k,v in data["params"].items():
-            if k not in PD: continue
-            pd=PD[k]
-            try:
-                if pd["type"]=="int": v=int(v)
-                elif pd["type"]=="float": v=float(v)
-                elif pd["type"]=="bool": v=bool(v)
-                elif pd["type"]=="list":
-                    if isinstance(v,str): v=[_unescape(x.strip()) for x in v.split(",") if x.strip()]
-            except: continue
-            PO[k]=v
+        for k,v in (data["params"] or {}).items():
+            cv=LE.coerce_param(k,v)
+            if cv is not None: PO[k]=cv
+    save_settings()
     return jsonify({"status":"ok"})
 
 @app.route("/api/reset_param",methods=["POST"])
 def api_rp():
     k=request.json.get("key","");PO.pop(k,None);v=eff(k)
     if k=="stop" and isinstance(v,list): v=[_reescape(t) for t in v]
+    save_settings()
     return jsonify({"status":"ok","effective":v})
 @app.route("/api/reset_all_params",methods=["POST"])
-def api_rap(): PO.clear();return jsonify({"status":"ok"})
+def api_rap(): PO.clear();save_settings();return jsonify({"status":"ok"})
 
 # Presets
 @app.route("/api/presets",methods=["GET"])
@@ -612,13 +501,11 @@ def api_cust():
     global CUST
     if request.method=="GET": return jsonify({**CUST,"themes":THEMES})
     data=request.json
-    for k in ("llm_name","heading_mode","heading_image","theme","engine"):
+    for k in ("llm_name","heading_mode","heading_image","theme"):
         if k in data: CUST[k]=data[k]
     for k in ("nav_visible","crt_effect","sound_enabled","pc_speaker","classic_steam"):
         if k in data: CUST[k]=bool(data[k])
     if "brightness" in data: CUST["brightness"]=int(data["brightness"])
-    # Persist engine choice to CFG
-    if "engine" in CUST: CFG["engine"]=CUST["engine"]
     save_cust(CUST);return jsonify({"status":"ok"})
 
 # ── Memory ────────────────────────────────────────────────────────
@@ -652,9 +539,9 @@ def api_me(): return jsonify({"text":get_ltm().export_text()})
 # ══════════════════════════════════════════════════════════════════
 @app.route("/api/chat",methods=["POST"])
 def api_chat():
-    data=request.json;user_msg=data.get("message","").strip()
+    data=request.json;user_msg=(data.get("message","") or "").strip()
     if not user_msg: return jsonify({"error":"Empty"}),400
-    if not CFG["model"]: return jsonify({"error":"No model selected."}),400
+    if not CFG["model"]: return jsonify({"error":"No model set — open System ▸ Connection."}),400
 
     # Append user message immediately (auto-save)
     _append_to_active({"role":"user","content":user_msg})
@@ -662,139 +549,75 @@ def api_chat():
     ltm=get_ltm()
     all_msgs=_get_active().get("messages",[])
 
-    # Build system messages (measure their size for context budgeting)
-    sys_parts=[]
-    sp=process_sys(CFG["system_prompt"])
-    if sp: sys_parts.append({"role":"system","content":sp})
-
-    # Memory injection — query uses ONLY the most recent pair:
-    # the previous assistant response + the current user message just sent
+    # ── Single system block: system prompt, then memories BELOW it ──
+    # Memories go inside the SAME system message so that once the Jinja chat
+    # template wraps it, they sit within the system-prompt tags (below the
+    # system prompt) — never as a stray second system turn.
+    sys_text=process_sys(CFG["system_prompt"]) or ""
     mem_inj=None;retrieved=[]
     if ltm.config["enable_injection"]:
         query_parts=[]
-        # Find the previous assistant message (before the user msg we just appended)
+        # Query with the most recent pair: previous assistant reply + this user msg
         for m in reversed(all_msgs[:-1]):
             if m.get("role")=="assistant":
-                query_parts.append(strip_think(m["content"])[:300])
-                break
-        # Add the current user message (always present, it's the last one)
+                query_parts.append(strip_think(m["content"])[:300]);break
         query_parts.append(strip_think(user_msg)[:300])
-        query_text=" ".join(query_parts)
-        mem_inj,retrieved=ltm.build_injection(query_text)
-        if mem_inj: sys_parts.append({"role":"system","content":mem_inj})
+        mem_inj,retrieved=ltm.build_injection(" ".join(query_parts))
+        if mem_inj:
+            sys_text=(sys_text+"\n\n"+mem_inj).strip() if sys_text else mem_inj
+    sys_msgs=[{"role":"system","content":sys_text}] if sys_text.strip() else []
+    sys_tokens_est=LE.est_tokens(sys_text)+8
 
-    # Estimate system token usage
-    sys_chars=sum(len(m["content"]) for m in sys_parts)
-    sys_tokens_est=sys_chars//4+20
-
-    # Context cutoff: trim history to fit within num_ctx
-    num_ctx=eff("num_ctx")
-    history_for_api=[]
+    # ── Context cropping: keep system + newest tail, drop oldest in the middle ──
+    # Past <think> reasoning is stripped so it never re-enters the prompt.
+    history=[]
     for msg in all_msgs:
         c=msg["content"]
         if msg["role"]=="assistant": c=strip_think(c)
-        history_for_api.append({"role":msg["role"],"content":c})
+        history.append({"role":msg["role"],"content":c})
+    kept,dropped,used=LE.crop_history_to_context(
+        history,CFG["context_size"],CFG["crop_threshold"],sys_tokens_est)
 
-    trimmed=trim_messages_to_context(history_for_api, num_ctx, sys_tokens_est)
+    # Username: tag the human's turns so the model knows who is speaking.
+    uname=CFG.get("username") or "User"
+    api_msgs=list(sys_msgs)
+    for m in kept:
+        mm={"role":m["role"],"content":m["content"]}
+        if m["role"]=="user": mm["name"]=uname
+        api_msgs.append(mm)
 
-    api_msgs=sys_parts+trimmed
-    eng=CFG.get("engine","ollama")
-    think_on=CFG["think_enabled"] and CFG["is_thinking_model"]
+    sampler=build_sampler()
+    think_on=CFG["think_enabled"]
 
     def gen():
-        mem_action_inject=f"injected:{len(retrieved)}" if retrieved else ("no_match" if ltm.config["enable_injection"] else "inject_off")
+        mem_action=f"injected:{len(retrieved)}" if retrieved else ("no_match" if ltm.config["enable_injection"] else "inject_off")
         try:
-            yield f"data: {json.dumps({'mem_inject':mem_action_inject,'mem_count':len(retrieved),'ctx_msgs':len(trimmed),'ctx_total':len(all_msgs)})}\n\n"
-
-            fc,ft="","";t0=None;te=False
-
-            if eng=="llamacpp":
-                # ═══ LLAMA.CPP via OpenAI-compatible /v1/chat/completions ═══
-                opts=build_llamacpp_opts()
-                payload={"model":CFG["model"],"messages":api_msgs,"stream":True}
-                payload.update(opts)  # top-level params for llama.cpp
-                headers={"Content-Type":"application/json","Authorization":"Bearer no-key"}
-                r=R.post(f"{CFG['llamacpp_host']}/v1/chat/completions",json=payload,headers=headers,stream=True,timeout=300)
-                if r.status_code!=200:
-                    try: err_body=r.json();err_msg=err_body.get("error",{}).get("message",r.text) if isinstance(err_body.get("error"),dict) else err_body.get("error",r.text)
-                    except: err_msg=r.text or f"HTTP {r.status_code}"
-                    yield f"data: {json.dumps({'error':f'llama.cpp ({r.status_code}): {err_msg}'})}" + "\n\n";return
-                st={}  # stats — populated from timings/usage if available
-                for line in r.iter_lines():
-                    if not line: continue
-                    line=line.decode('utf-8') if isinstance(line,bytes) else line
-                    if not line.startswith("data: "): continue
-                    chunk=line[6:].strip()
-                    if chunk=="[DONE]": break
-                    try:
-                        d=json.loads(chunk)
-                        delta=d.get("choices",[{}])[0].get("delta",{})
-                        ct=delta.get("content","")
-                        fin=d.get("choices",[{}])[0].get("finish_reason")
-                        if ct:
-                            fc+=ct
-                            yield f"data: {json.dumps({'token':ct})}\n\n"
-                        if fin:
-                            timings=d.get("timings",{})
-                            usage=d.get("usage",{})
-                            if timings:
-                                st["eval_count"]=timings.get("predicted_n",0)
-                                if timings.get("predicted_ms"):
-                                    st["eval_duration"]=int(timings["predicted_ms"]*1e6)
-                                if timings.get("prompt_ms"):
-                                    st["prompt_eval_duration"]=int(timings["prompt_ms"]*1e6)
-                                    st["prompt_eval_count"]=timings.get("prompt_n",0)
-                                if timings.get("predicted_ms") and timings.get("prompt_ms"):
-                                    st["total_duration"]=int((timings["predicted_ms"]+timings["prompt_ms"])*1e6)
-                            elif usage:
-                                st["eval_count"]=usage.get("completion_tokens",0)
-                                st["prompt_eval_count"]=usage.get("prompt_tokens",0)
-                    except: pass
-                # Handle think tags in final content (llama.cpp has no native think field)
-                think_match=re.search(r'<think>([\s\S]*?)</think>',fc)
-                if think_match:
-                    ft=think_match.group(1).strip()
-                    fc=fc[:think_match.start()]+fc[think_match.end():]
-                    fc=fc.strip()
-                    if ft: yield f"data: {json.dumps({'think_start':True})}\n\n"
-                    if ft: yield f"data: {json.dumps({'think_end':True,'think_duration':0})}\n\n"
-                _append_to_active({"role":"assistant","content":fc,"thinking":ft})
-                yield f"data: {json.dumps({'done':True,'stats':st,'version':_chat_version})}\n\n"
-                if (ltm.config["enable_saving"] or ltm.config.get("dumb_mode")) and fc:
-                    ltm.evaluate_and_store(user_msg, fc)
-                    yield f"data: {json.dumps({'mem_save':ltm.last_action,'mem_interest':ltm.last_interest})}\n\n"
-
-            else:
-                # ═══ OLLAMA via /api/chat ═══
-                options=build_ollama_opts()
-                payload={"model":CFG["model"],"messages":api_msgs,"stream":True,"options":options}
-                if CFG["is_thinking_model"]: payload["think"]=think_on
-                if CFG.get("keep_alive"): payload["keep_alive"]=CFG["keep_alive"]
-                if CFG.get("chat_template","").strip(): payload["template"]=CFG["chat_template"]
-                r=R.post(f"{CFG['ollama_host']}/api/chat",json=payload,stream=True,timeout=300)
-                if r.status_code!=200:
-                    try: err_body=r.json();err_msg=err_body.get("error",r.text)
-                    except: err_msg=r.text or f"HTTP {r.status_code}"
-                    yield f"data: {json.dumps({'error':f'Ollama ({r.status_code}): {err_msg}'})}" + "\n\n";return
-                for line in r.iter_lines():
-                    if not line: continue
-                    ch=json.loads(line);msg=ch.get("message",{});tk,ct=msg.get("thinking",""),msg.get("content","")
-                    if tk:
-                        if not t0: t0=time.time();yield f"data: {json.dumps({'think_start':True})}\n\n"
-                        ft+=tk;yield f"data: {json.dumps({'thinking':tk,'think_len':len(ft)})}\n\n"
-                    if ct:
-                        if t0 and not te: te=True;yield f"data: {json.dumps({'think_end':True,'think_duration':round(time.time()-t0,1)})}\n\n"
-                        fc+=ct;yield f"data: {json.dumps({'token':ct})}\n\n"
-                    if ch.get("done"):
-                        if t0 and not te: yield f"data: {json.dumps({'think_end':True,'think_duration':round(time.time()-t0,1)})}\n\n"
-                        st={k:ch[k] for k in ("total_duration","load_duration","eval_count","eval_duration","prompt_eval_count","prompt_eval_duration") if k in ch}
-                        _append_to_active({"role":"assistant","content":fc,"thinking":ft})
-                        yield f"data: {json.dumps({'done':True,'stats':st,'version':_chat_version})}\n\n"
-                        if (ltm.config["enable_saving"] or ltm.config.get("dumb_mode")) and fc:
-                            ltm.evaluate_and_store(user_msg, fc)
-                            yield f"data: {json.dumps({'mem_save':ltm.last_action,'mem_interest':ltm.last_interest})}\n\n"
-        except R.exceptions.ConnectionError:
-            yield f"data: {json.dumps({'error':'Cannot connect to '+eng})}\n\n"
+            yield f"data: {json.dumps({'mem_inject':mem_action,'mem_count':len(retrieved),'ctx_msgs':len(kept),'ctx_total':len(all_msgs),'ctx_dropped':dropped})}\n\n"
+            t0=None;fc='';ft='';stats={}
+            for ev in LE.stream_chat(CFG,sampler,api_msgs,think_enabled=think_on):
+                et=ev["type"]
+                if et=="error":
+                    yield f"data: {json.dumps({'error':ev['error']})}\n\n";return
+                elif et=="think_start":
+                    t0=time.time();yield f"data: {json.dumps({'think_start':True})}\n\n"
+                elif et=="thinking":
+                    ft+=ev["text"];yield f"data: {json.dumps({'thinking':ev['text'],'think_len':len(ft)})}\n\n"
+                elif et=="think_end":
+                    dur=round(time.time()-t0,1) if t0 else 0
+                    yield f"data: {json.dumps({'think_end':True,'think_duration':dur})}\n\n"
+                elif et=="token":
+                    fc+=ev["text"];yield f"data: {json.dumps({'token':ev['text']})}\n\n"
+                elif et=="final":
+                    fc=ev["content"] if ev.get("content") else fc
+                    ft=ev["thinking"] if ev.get("thinking") else ft
+                    stats=ev.get("stats") or {}
+            # Store assistant turn (thinking kept separately; it is stripped from
+            # history on the next send so past reasoning never re-enters context).
+            _append_to_active({"role":"assistant","content":fc,"thinking":ft})
+            yield f"data: {json.dumps({'done':True,'stats':stats,'version':_chat_version})}\n\n"
+            if (ltm.config["enable_saving"] or ltm.config.get("dumb_mode")) and fc:
+                ltm.evaluate_and_store(user_msg, fc)
+                yield f"data: {json.dumps({'mem_save':ltm.last_action,'mem_interest':ltm.last_interest})}\n\n"
         except Exception as e:
             yield f"data: {json.dumps({'error':str(e)})}\n\n"
     return Response(stream_with_context(gen()),mimetype="text/event-stream")
@@ -858,21 +681,18 @@ def api_speech_voices():
 
 @app.route("/api/health",methods=["GET"])
 def api_health():
-    eng=CFG.get("engine","ollama")
-    try:
-        if eng=="llamacpp":
-            r=R.get(f"{CFG['llamacpp_host']}/health",timeout=3)
-            return jsonify({"ollama":"connected","engine":"llamacpp"})
-        else:
-            R.get(f"{CFG['ollama_host']}/",timeout=3)
-            return jsonify({"ollama":"connected","engine":"ollama"})
-    except: return jsonify({"ollama":"disconnected","engine":eng}),503
+    """Connection indicator: probe the OpenAI-compatible endpoint (GET {base}/models)."""
+    res=LE.test_connection(CFG["base_url"],CFG["api_key"],timeout=3)
+    body={"status":"connected" if res["ok"] else "disconnected","connected":res["ok"],
+        "models":len(res.get("models",[])),"error":res.get("error","")}
+    return (jsonify(body),200) if res["ok"] else (jsonify(body),503)
 
 if __name__=="__main__":
     port=7865;lan=get_lan_ip()
-    # Ensure an active chat exists on startup
-    _ensure_active()
-    print(f"\n\033[36m  AutoType v1.02\033[0m\n  Local:   http://localhost:{port}\n  Network: http://{lan}:{port}\n")
+    _ensure_active()  # Ensure an active chat exists on startup
+    print(f"\n\033[36m  AutoType v2.0 — OpenAI-compatible\033[0m\n"
+          f"  Endpoint: {CFG['base_url']}  (model: {CFG['model'] or 'unset'})\n"
+          f"  Local:    http://localhost:{port}\n  Network:  http://{lan}:{port}\n")
     threading.Thread(target=lambda:get_ltm(),daemon=True).start()
     threading.Thread(target=lambda:(time.sleep(1.5),webbrowser.open(f"http://localhost:{port}")),daemon=True).start()
     app.run(host="0.0.0.0",port=port,debug=False)

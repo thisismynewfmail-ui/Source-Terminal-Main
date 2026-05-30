@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>AutoType v1.02</title>
+<title>AutoType v2.0</title>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap');
 :root{--g:#00e5c8;--gd:#007a6a;--gk:#003d35;--bg:#0a0e0d;--bgp:#0d1514;--bgi:#081210;--bd:#0c1a16;
@@ -265,7 +265,7 @@ body.classic-steam .steam-toggle-desc{color:#5e7050!important;font-family:'Tahom
 </style></head><body>
 <div id="crtO" class="on"><div class="scn"></div></div>
 <div id="app">
-<div id="top" class="mf"><div class="rv"></div><div><div class="title">AUTOTYPE</div><div class="sub">V1.02</div></div>
+<div id="top" class="mf"><div class="rv"></div><div><div class="title">AUTOTYPE</div><div class="sub">V2.0</div></div>
 <img class="hdr-img" id="hdrI" src="images/heading.png" onerror="this.style.display='none'">
 <button class="tbbtn" onclick="document.getElementById('sidebar').style.display=document.getElementById('sidebar').style.display==='none'?'':'none'" title="Toggle sidebar">⊟</button>
 <button class="tbbtn" onclick="unsend()" title="Unsend">⌫</button>
@@ -294,30 +294,37 @@ body.classic-steam .steam-toggle-desc{color:#5e7050!important;font-family:'Tahom
 <div style="display:flex;gap:4px;margin-top:4px"><button class="b" onclick="saveMemCfg()">APPLY</button><button class="b" onclick="exportMem()">EXPORT</button><button class="b rd" onclick="if(confirm('Delete ALL?'))resetMem()">RESET</button></div></div></div>
 <div class="cg"><div class="cgt" onclick="togCG(this)">▸ Stored <span class="arr">▼</span></div><div class="cg-b"><div id="memList" style="max-height:250px;overflow-y:auto">Loading...</div></div></div></div></div>
 <div class="tp pi" id="t-models"><div style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:5px">
-<div class="cg"><div class="cgt">▸ Models <button class="b sm" onclick="loadModels()" style="margin-left:auto">SCAN</button></div><div class="ml2" id="mG" style="max-height:250px"><div style="padding:5px;color:var(--gd);font-size:9px">Click SCAN</div></div></div>
-<div class="cg" id="mIS" style="display:none"><div class="cgt">▸ Details</div><div id="mID" style="font-size:9px;margin-bottom:3px"></div><div style="background:var(--bgi);border:1px solid var(--bd);padding:5px;font-size:11px;white-space:pre-wrap;max-height:80px;overflow-y:auto;color:var(--gd)" id="mIT">—</div><div style="background:var(--bgi);border:1px solid var(--bd);padding:5px;font-size:11px;white-space:pre-wrap;max-height:60px;overflow-y:auto;color:var(--gd);margin-top:3px" id="mIP">—</div></div></div></div>
+<div class="cg"><div class="cgt">▸ Models <button class="b sm" onclick="loadModels()" style="margin-left:auto">SCAN</button></div><div class="ml2" id="mG" style="max-height:250px"><div style="padding:5px;color:var(--gd);font-size:9px">Click SCAN to query the endpoint</div></div></div>
+<div class="cg"><div class="cgt">▸ Endpoint</div><div id="mID" style="font-size:9px;color:var(--gd);line-height:1.7">—</div>
+<div style="font-size:8px;color:var(--gd);line-height:1.5;margin-top:4px">Connected to an OpenAI-compatible endpoint. The server applies the model's Jinja chat template; the system message and injected memories are wrapped inside the system tags automatically. If SCAN returns nothing, type the model name directly in System ▸ Connection (e.g. <b style="color:var(--g)">Omnibrain-UE</b>).</div></div></div></div>
 <div class="tp pi" id="t-config"><div style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:5px">
 <div style="display:flex;gap:3px;flex-wrap:wrap;margin-bottom:4px;align-items:center"><button class="b" onclick="resetAllP()">RESET</button><button class="b" onclick="promptSP()">💾 PRESET</button><button class="b" onclick="showPL()">📂 LOAD</button><span class="cfg-autosave" id="cfgSaveInd">✓ SAVED</span></div>
 <div class="cg" id="plSec" style="display:none"><div class="cgt">▸ Presets</div><div id="plList"></div></div>
 <div class="cg"><div class="cgt" onclick="togCG(this)">▸ Connection <span class="arr">▼</span></div><div class="cg-b">
-<div class="cr"><span class="cl2">Host:</span><input type="text" class="si" id="cfgH" value="http://localhost:11434" onchange="debounceSave()"></div>
-<div class="cr"><span class="cl2">Model:</span><select class="si" id="cfgM" onchange="onMS(this.value)"><option value="">--</option></select></div>
-<div class="cr"><span class="cl2">Keep Alive:</span><input type="text" class="si" id="cfgKA" value="5m" style="max-width:55px" onchange="debounceSave()"></div>
+<div class="cr"><span class="cl2">Endpoint:</span><input type="text" class="si" id="cfgH" value="http://10.0.0.113:5000/v1" placeholder="http://host:port/v1" onchange="debounceSave()"></div>
+<div class="cr"><span class="cl2">API Key:</span><input type="password" class="si" id="cfgKey" value="" placeholder="(blank)" onchange="debounceSave()"></div>
+<div class="cr"><span class="cl2">Model:</span><input type="text" class="si" id="cfgM" list="modelList" value="Omnibrain-UE" onchange="onMS(this.value)"><datalist id="modelList"></datalist></div>
+<div class="cr"><span class="cl2">Username:</span><input type="text" class="si" id="cfgUser" value="User" style="max-width:90px" onchange="debounceSave()"></div>
+<div style="display:flex;gap:4px;margin-top:4px;align-items:center"><button class="b" onclick="testConn()">TEST</button><button class="b" onclick="loadModels()">SCAN</button><span id="connStat" style="font-size:9px;color:var(--gd);flex:1"></span></div>
 <div style="border:1px solid var(--gd);padding:4px;background:rgba(0,229,200,.02);font-size:11px;color:var(--gd);text-align:center;margin-top:4px" id="netAddr">...</div></div></div>
+<div class="cg"><div class="cgt" onclick="togCG(this)">▸ Context <span class="arr">▼</span></div><div class="cg-b">
+<div class="cr"><span class="cl2" title="Context window budget (tokens)">Context Size:</span><input type="number" class="si" id="cfgCtx" value="8196" min="256" max="1048576" step="256" style="max-width:90px" onchange="debounceSave()"></div>
+<div class="cr"><span class="cl2" title="Start cropping oldest messages at this fullness">Crop At %:</span><input type="number" class="si" id="cfgCrop" value="95" min="5" max="100" step="1" style="max-width:60px" onchange="debounceSave()"></div>
+<div style="font-size:8px;color:var(--gd);line-height:1.5">Oldest messages drop automatically once the conversation fills past this % of the context window. The system prompt and newest messages are always kept — whole messages only, never mid-message.</div></div></div>
 <div class="cg"><div class="cgt" onclick="togCG(this)">▸ Thinking <span class="arr">▼</span></div><div class="cg-b">
-<div class="tr2"><span class="trl">Enable:</span><div class="ts2 on" id="cfgTE" onclick="this.classList.toggle('on');debounceSave()"></div></div>
-<div class="tr2"><span class="trl">Show:</span><div class="ts2" id="cfgTV" onclick="this.classList.toggle('on');debounceSave()"></div></div></div></div>
-<div class="cg"><div class="cgt" onclick="togCG(this)">▸ Display <span class="arr">▼</span></div><div class="cg-b"><div class="tr2"><span class="trl">Gen Stats:</span><div class="ts2" id="cfgSS" onclick="this.classList.toggle('on');togStats();debounceSave()"></div></div></div></div>
-<div class="cg"><div class="cgt" onclick="togCG(this)">▸ System Prompt <span class="arr">▼</span></div><div class="cg-b"><textarea class="si" id="cfgSP" placeholder="Use <|DATE|> for datetime" oninput="debounceSave()"></textarea></div></div>
-<div class="cg"><div class="cgt" onclick="togCG(this)">▸ Chat Template <span class="arr">▼</span></div><div class="cg-b"><textarea class="si" id="cfgCT" rows="4" style="font-size:10px" placeholder="Jinja2 template override" oninput="debounceSave()"></textarea></div></div>
-<div class="cg"><div class="cgt" onclick="togCG(this)">▸ Template (read-only) <span class="arr">▼</span></div><div class="cg-b"><div style="background:var(--bgi);border:1px solid var(--bd);padding:5px;font-size:11px;white-space:pre-wrap;max-height:80px;overflow-y:auto;color:var(--gd)" id="cfgTpl">Select model.</div></div></div></div></div>
+<div class="tr2"><span class="trl" title="Request reasoning from thinking models">Enable:</span><div class="ts2 on" id="cfgTE" onclick="this.classList.toggle('on');debounceSave()"></div></div>
+<div class="tr2"><span class="trl" title="Show the &lt;think&gt; reasoning block in chat">Show Thinking:</span><div class="ts2" id="cfgTV" onclick="this.classList.toggle('on');debounceSave()"></div></div>
+<div class="tr2"><span class="trl" title="Force thinking-model handling regardless of model name">Force Think UI:</span><div class="ts2" id="cfgTM" onclick="this.classList.toggle('on');debounceSave()"></div></div></div></div>
+<div class="cg"><div class="cgt" onclick="togCG(this)">▸ Display <span class="arr">▼</span></div><div class="cg-b"><div class="tr2"><span class="trl" title="Show tok/s + token counts under each message">Gen Info:</span><div class="ts2" id="cfgSS" onclick="this.classList.toggle('on');togStats();debounceSave()"></div></div></div></div>
+<div class="cg"><div class="cgt" onclick="togCG(this)">▸ System Prompt <span class="arr">▼</span></div><div class="cg-b"><textarea class="si" id="cfgSP" rows="4" placeholder="System message. Use <|DATE|> for the current date/time. Memories inject below this, inside the same system block." oninput="debounceSave()"></textarea></div></div>
+<div class="cg"><div class="cgt" onclick="togCG(this)">▸ Chat Template <span class="arr">▼</span></div><div class="cg-b">
+<div class="tr2"><span class="trl" title="Render the Jinja template here and POST to /v1/completions instead of /v1/chat/completions">Render Locally:</span><div class="ts2" id="cfgRL" onclick="this.classList.toggle('on');debounceSave()"></div></div>
+<textarea class="si" id="cfgCT" rows="5" style="font-size:10px" placeholder="Optional Jinja2 chat template (used only when 'Render Locally' is ON). Blank = the endpoint applies the model's own chat template server-side." oninput="debounceSave()"></textarea>
+<div style="font-size:8px;color:var(--gd);line-height:1.5;margin-top:2px">Leave OFF for normal use: the server applies the model's Jinja chat template, with the system message + memories wrapped in the system tags.</div></div></div></div></div>
 <div class="tp pi" id="t-samp"><div style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:5px">
-<div style="display:flex;gap:3px;flex-wrap:wrap;margin-bottom:4px;align-items:center"><span class="cfg-autosave" id="sampSaveInd">✓ SAVED</span></div>
-<div class="cg"><div class="cgt" onclick="togCG(this)">▸ Sampling <span class="arr">▼</span></div><div class="cg-b" id="ps-sampling"></div></div>
-<div class="cg"><div class="cgt" onclick="togCG(this)">▸ Mirostat <span class="arr">▼</span></div><div class="cg-b" id="ps-mirostat"></div></div>
-<div class="cg"><div class="cgt" onclick="togCG(this)">▸ Penalties <span class="arr">▼</span></div><div class="cg-b" id="ps-penalties"></div></div>
-<div class="cg"><div class="cgt" onclick="togCG(this)">▸ Generation <span class="arr">▼</span></div><div class="cg-b" id="ps-generation"></div></div>
-<div class="cg"><div class="cgt" onclick="togCG(this)">▸ Runtime <span class="arr">▼</span></div><div class="cg-b" id="ps-runtime"></div></div></div></div>
+<div style="display:flex;gap:3px;flex-wrap:wrap;margin-bottom:4px;align-items:center"><button class="b" onclick="resetAllP()">RESET ALL</button><span class="cfg-autosave" id="sampSaveInd">✓ SAVED</span></div>
+<div style="font-size:8px;color:var(--gd);line-height:1.5;margin-bottom:2px">Sent to the endpoint with their exact names. Backends ignore samplers they don't implement.</div>
+<div id="sampGroups" style="display:flex;flex-direction:column;gap:5px"></div></div></div>
 <!-- SPEECH TAB — TTS Only -->
 <div class="tp pi" id="t-speech"><div style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:5px">
 <div class="cg"><div class="cgt">▸ Voice Output (TTS)</div>
@@ -355,7 +362,7 @@ Uses Windows SAPI voices. Install additional voice packs from Windows Settings &
 <div style="font-size:7px;color:var(--gd);margin-top:1px;text-align:right" id="sb-ctx-pct">0%</div></div>
 <div style="margin-top:6px"><div class="sh">◆ Memory</div><div id="sb-mem" style="font-size:9px;color:var(--gd);line-height:1.7">--</div></div>
 <div style="margin-top:6px"><div class="sh">◆ Session</div><div id="sb-sess" style="font-size:9px;color:var(--gd);line-height:1.7">--</div></div>
-<div style="margin-top:6px"><div class="sh">◆ Engine</div><div id="sb-engine" style="font-size:9px;color:var(--gd);line-height:1.7">--</div></div>
+<div style="margin-top:6px"><div class="sh">◆ Endpoint</div><div id="sb-engine" style="font-size:9px;color:var(--gd);line-height:1.7">--</div></div>
 </div></div>
 <div id="bot" class="mf"><div class="rv"></div><span class="fttl">TriOptimum Neural Systems</span>
 <button class="bbtn" onclick="unsend()" title="Unsend last">⌫ UNSEND</button>
@@ -368,7 +375,7 @@ Uses Windows SAPI voices. Install additional voice packs from Windows Settings &
 </div>
 
 <script>
-let busy=0,PD={},CP={},PS={},MD={},isTM=0,knownVer=0,activeId='',llmName='AI',audioCtx=null,abortCtrl=null;
+let busy=0,PD={},CP={},PS={},MD={},isTM=0,knownVer=0,activeId='',llmName='AI',audioCtx=null,abortCtrl=null,paramCats=[],ctxSize=8196,cropPct=95;
 const esc=s=>{const d=document.createElement('div');d.textContent=s;return d.innerHTML};
 const J=(u,o)=>fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o||{})}).then(r=>r.json());
 function scrollChat(){const c=document.getElementById('msgs');if(c)requestAnimationFrame(()=>{c.scrollTop=c.scrollHeight+100;setTimeout(()=>{c.scrollTop=c.scrollHeight+100},50)})}
@@ -395,13 +402,13 @@ function goChat(){document.querySelectorAll('.tb').forEach(x=>x.classList.remove
 function showMemBadge(text,type,dur=4000){const c=document.getElementById('memBdg'),b=document.createElement('div');b.className='mem-badge '+type;b.textContent=text;c.appendChild(b);setTimeout(()=>{b.style.opacity='0';setTimeout(()=>b.remove(),300)},dur)}
 
 /* Health */
-async function chkH(){try{const r=await fetch('/api/health'),d=await r.json();const ok=d.ollama==='connected';document.getElementById('sDot').className='sd'+(ok?' on':'');document.getElementById('picon').className='pi-icon'+(ok?' ld':'')}catch{document.getElementById('sDot').className='sd'}}
+async function chkH(){try{const r=await fetch('/api/health'),d=await r.json();const ok=!!d.connected;document.getElementById('sDot').className='sd'+(ok?' on':'');document.getElementById('picon').className='pi-icon'+(ok?' ld':'');document.getElementById('sDot').title=ok?('Connected · '+(d.models||0)+' model(s)'):('Disconnected'+(d.error?' · '+d.error:''))}catch{document.getElementById('sDot').className='sd';document.getElementById('sDot').title='Disconnected'}}
 function tv(){return document.getElementById('cfgTV').classList.contains('on')}
 function ss(){return document.getElementById('cfgSS').classList.contains('on')}
 function togStats(){document.querySelectorAll('.gs2').forEach(e=>{ss()?e.classList.add('vis'):e.classList.remove('vis')})}
 function updSidebar(){
 const m=document.getElementById('curM').textContent;
-const numCtx=CP.num_ctx||2048;
+const numCtx=ctxSize||8196;
 const msgCount=document.getElementById('msgs')?document.getElementById('msgs').children.length:0;
 const userMsgs=document.querySelectorAll('.cm.u').length;
 const aiMsgs=document.querySelectorAll('.cm.a').length;
@@ -410,17 +417,17 @@ document.getElementById('sb-model').innerHTML=m!=='NO MODEL'?`${m}`:'No model lo
 /* Perf — updated when stats arrive */
 const pe=document.getElementById('sb-perf');
 if(pe&&!pe.dataset.live)pe.innerHTML='Awaiting generation...';
-/* Context */
+/* Context — estimate ~4 chars/token across rendered message bodies */
 const estTok=Math.round(Array.from(document.querySelectorAll('.cm .mc')).reduce((s,e)=>s+e.textContent.length,0)/4);
 const pct=Math.min(100,Math.round(estTok/numCtx*100));
-document.getElementById('sb-ctx').innerHTML=`Window: ${numCtx.toLocaleString()} tok<br>Est. used: ~${estTok.toLocaleString()} tok`;
-const bar=document.getElementById('sb-ctx-bar');if(bar){bar.style.width=pct+'%';bar.style.background=pct>85?'var(--r)':pct>60?'var(--o)':'var(--gd)'}
+document.getElementById('sb-ctx').innerHTML=`Window: ${numCtx.toLocaleString()} tok<br>Est. used: ~${estTok.toLocaleString()} tok<br>Crop at: ${cropPct}%`;
+const bar=document.getElementById('sb-ctx-bar');if(bar){bar.style.width=pct+'%';bar.style.background=pct>=cropPct?'var(--r)':pct>cropPct*0.7?'var(--o)':'var(--gd)'}
 const pctEl=document.getElementById('sb-ctx-pct');if(pctEl)pctEl.textContent=pct+'% used';
-/* Memory — fetched async */
 /* Session */
 document.getElementById('sb-sess').innerHTML=`ID: ${activeId?.substring(0,8)||'none'}<br>Messages: ${msgCount} (${userMsgs}↑ ${aiMsgs}↓)`;
-/* Engine */
-document.getElementById('sb-engine').innerHTML=`${(CP.engine||'ollama').toUpperCase()}<br>Host: ${document.getElementById('cfgH')?.value||'?'}`;
+/* Endpoint */
+const ep=(document.getElementById('cfgH')?.value||'').replace(/^https?:\/\//,'');
+document.getElementById('sb-engine').innerHTML=`OpenAI API<br>${esc(ep||'?')}`;
 }
 function updSidebarPerf(stats){
 const pe=document.getElementById('sb-perf');if(!pe)return;pe.dataset.live='1';
@@ -462,8 +469,8 @@ while(true){const{done,value}=await reader.read();if(done||gotError)break;buf+=d
 for(const line of lines){if(!line.startsWith('data: '))continue;try{const D=JSON.parse(line.slice(6));
 if(D.error){cntEl.textContent='[ERROR] '+D.error;gotError=true;break}
 if(D.mem_inject!==undefined){if(D.mem_count>0)showMemBadge('INJ:'+D.mem_count,'inj');else if(D.mem_inject==='no_match')showMemBadge('INJ:0','skip');if(D.ctx_msgs&&D.ctx_total&&D.ctx_msgs<D.ctx_total)showMemBadge('CTX:'+D.ctx_msgs+'/'+D.ctx_total,'ctx')}
-if(D.think_start){wasT=1;if(showT)tLv.classList.add('v')}
-if(D.thinking){thT+=D.thinking;if(showT)document.getElementById('tLT').textContent='THINKING ('+D.think_len+')'}
+if(D.think_start){wasT=1;tLv.classList.add('v')}
+if(D.thinking){thT+=D.thinking;document.getElementById('tLT').textContent='THINKING ('+D.think_len+')'}
 if(D.think_end){thD=D.think_duration||null;tLv.classList.remove('v');if(showT&&thT.trim()){const ti=document.createElement('div');ti.className='ti2 col';ti.innerHTML='<span class="ar2">▶</span> REASONING'+(thD?' ('+thD+'s)':'');ti.onclick=function(){this.classList.toggle('col');this.nextElementSibling.classList.toggle('hid');const ar=this.querySelector('.ar2');ar.textContent=this.classList.contains('col')?'▶':'▼'};const tb=document.createElement('div');tb.className='thb2 hid';tb.textContent=thT;msgDiv.insertBefore(tb,cntEl);msgDiv.insertBefore(ti,tb)}tIn.classList.add('v')}
 if(D.token){if(!wasT)tIn.classList.add('v');fT+=D.token;cntEl.textContent=cleanC(fT);scrollChat();bbTick()}
 if(D.mem_save!==undefined){if(D.mem_save==='saved')showMemBadge('SAV:'+((D.mem_interest||0).toFixed(2)),'save');else if(D.mem_save==='saved_dumb')showMemBadge('DUMB:SAV','save');else if(D.mem_save==='skipped')showMemBadge('SKIP','skip')}
@@ -493,11 +500,30 @@ async function expChat(id){const d=await J('/api/chats/export',{id});try{await n
 async function delChat(id){if(!confirm('Delete?'))return;await J('/api/chats/delete',{id});loadChats()}
 
 /* Config */
-async function loadCfg(){try{const r=await fetch('/api/config'),c=await r.json();document.getElementById('cfgH').value=c.ollama_host;document.getElementById('cfgKA').value=c.keep_alive||'5m';document.getElementById('cfgSP').value=c.system_prompt||'';document.getElementById('cfgCT').value=c.chat_template||'';document.getElementById('curM').textContent=(c.model||'NO MODEL').toUpperCase();if(c.lan_ip)document.getElementById('netAddr').textContent=`LOCAL: localhost:${c.port} | LAN: ${c.lan_ip}:${c.port}`;
-['cfgTE','cfgTV','cfgSS'].forEach((id,i)=>{const el=document.getElementById(id),k=['think_enabled','think_visible','show_stats'][i];c[k]?el.classList.add('on'):el.classList.remove('on')});isTM=c.is_thinking_model||0;PD=c.param_defs;CP=c.params;PS=c.sources;MD=c.model_defaults||{};buildPUI();updSidebar();document.getElementById('ftrInfo').textContent=`CTX ${CP.num_ctx||'?'} // ${(c.model||'?').toUpperCase()}`}catch(e){console.error(e)}}
-function buildPUI(){const C={sampling:document.getElementById('ps-sampling'),mirostat:document.getElementById('ps-mirostat'),penalties:document.getElementById('ps-penalties'),generation:document.getElementById('ps-generation'),runtime:document.getElementById('ps-runtime')};for(const el of Object.values(C))if(el)el.innerHTML='';for(const[k,p]of Object.entries(PD)){const c=C[p.cat];if(c)c.appendChild(mkPR(k,p,CP[k]!==undefined?CP[k]:p.default,PS[k]||'default'))}}
+async function loadCfg(){try{const r=await fetch('/api/config'),c=await r.json();
+document.getElementById('cfgH').value=c.base_url||'';
+document.getElementById('cfgKey').value=c.api_key||'';
+document.getElementById('cfgM').value=c.model||'';
+document.getElementById('cfgUser').value=c.username||'User';
+document.getElementById('cfgSP').value=c.system_prompt||'';
+document.getElementById('cfgCT').value=c.chat_template||'';
+document.getElementById('cfgCtx').value=c.context_size||8196;
+document.getElementById('cfgCrop').value=Math.round((c.crop_threshold||0.95)*100);
+ctxSize=c.context_size||8196;cropPct=Math.round((c.crop_threshold||0.95)*100);
+document.getElementById('curM').textContent=(c.model||'NO MODEL').toUpperCase();
+if(c.lan_ip)document.getElementById('netAddr').textContent=`LOCAL: localhost:${c.port} | LAN: ${c.lan_ip}:${c.port}`;
+[['cfgTE','think_enabled'],['cfgTV','think_visible'],['cfgSS','show_stats'],['cfgRL','render_template_locally'],['cfgTM','is_thinking_model']].forEach(([id,k])=>{const el=document.getElementById(id);if(el)c[k]?el.classList.add('on'):el.classList.remove('on')});
+isTM=c.is_thinking_model||0;PD=c.param_defs;CP=c.params;PS=c.sources;MD=c.model_defaults||{};paramCats=c.param_categories||[];buildPUI();togStats();updSidebar();
+document.getElementById('ftrInfo').textContent=`CTX ${ctxSize} // ${(c.model||'?').toUpperCase()}`}catch(e){console.error(e)}}
+const CAT_LABELS={sampling:'Sampling',dynatemp:'Dynamic Temperature',xtc:'XTC',dry:'DRY',penalties:'Penalties',mirostat:'Mirostat',generation:'Generation'};
+function buildPUI(){const host=document.getElementById('sampGroups');if(!host)return;host.innerHTML='';
+const cats=paramCats.length?paramCats.slice():[...new Set(Object.values(PD).map(p=>p.cat))];
+const bodies={};
+cats.forEach(cat=>{const g=document.createElement('div');g.className='cg';const t=document.createElement('div');t.className='cgt';t.onclick=function(){togCG(this)};t.innerHTML=`▸ ${CAT_LABELS[cat]||cat} <span class="arr">▼</span>`;const b=document.createElement('div');b.className='cg-b';g.appendChild(t);g.appendChild(b);host.appendChild(g);bodies[cat]=b});
+for(const[k,p]of Object.entries(PD)){const b=bodies[p.cat];if(b)b.appendChild(mkPR(k,p,CP[k]!==undefined?CP[k]:p.default,PS[k]||'default'))}}
 function mkPR(k,p,v,s){const row=document.createElement('div');row.className='cr';const nm=document.createElement('span');nm.className='cl2';nm.textContent=k;nm.title=p.desc;row.appendChild(nm);
 if(p.type==='bool'){const t=document.createElement('div');t.className='ts2'+(v?' on':'');t.id='p-'+k;t.addEventListener('click',()=>{t.classList.toggle('on');mU(k)});row.appendChild(t)}
+else if(p.type==='str'){const i=document.createElement('input');i.type='text';i.className='si';i.id='p-'+k;i.value=(v==null?'':v);i.title=p.desc;i.addEventListener('input',()=>mU(k));row.appendChild(i)}
 else if(p.type==='list'||k==='stop'){const i=document.createElement('input');i.type='text';i.className='si';i.id='p-'+k;i.value=Array.isArray(v)?v.join(', '):(v||'');i.addEventListener('input',()=>mU(k));row.appendChild(i)}
 else if(p.type==='int'&&(p.max-p.min>4096)){const i=document.createElement('input');i.type='number';i.className='si';i.id='p-'+k;i.min=p.min;i.max=p.max;i.step=p.step;i.value=v;i.style.maxWidth='80px';i.addEventListener('input',()=>mU(k));row.appendChild(i)}
 else{const r=document.createElement('input');r.type='range';r.min=p.min;r.max=p.max;r.step=p.step;r.value=v;r.id='p-'+k;r.style.flex='1';const vs=document.createElement('span');vs.className='cv2';vs.id='v-'+k;const dl=p.type==='float'?(String(p.step).split('.')[1]?.length||2):0;vs.textContent=p.type==='float'?parseFloat(v).toFixed(dl):v;r.addEventListener('input',()=>{const x=p.type==='int'?parseInt(r.value):parseFloat(r.value);vs.textContent=p.type==='float'?x.toFixed(dl):x;mU(k)});row.append(r,vs)}
@@ -507,13 +533,19 @@ function mU(k){const b=document.getElementById('s-'+k),r=document.getElementById
 let _saveTimer=null;
 function debounceSave(){clearTimeout(_saveTimer);_saveTimer=setTimeout(()=>saveCfgQuiet(),600)}
 function showSaveInd(id){const el=document.getElementById(id);if(!el)return;el.classList.add('show');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('show'),2000)}
-async function saveCfgQuiet(){const params={};for(const[k,p]of Object.entries(PD)){const el=document.getElementById('p-'+k);if(!el)continue;if(p.type==='bool')params[k]=el.classList.contains('on');else if(p.type==='list')params[k]=el.value;else if(p.type==='int')params[k]=parseInt(el.value);else params[k]=parseFloat(el.value)}await J('/api/config',{ollama_host:document.getElementById('cfgH').value.trim(),model:document.getElementById('cfgM').value,system_prompt:document.getElementById('cfgSP').value,chat_template:document.getElementById('cfgCT').value,keep_alive:document.getElementById('cfgKA').value.trim(),think_enabled:document.getElementById('cfgTE').classList.contains('on'),think_visible:document.getElementById('cfgTV').classList.contains('on'),show_stats:document.getElementById('cfgSS').classList.contains('on'),params});document.getElementById('curM').textContent=(document.getElementById('cfgM').value||'NO MODEL').toUpperCase();chkH();updSidebar();showSaveInd('cfgSaveInd');showSaveInd('sampSaveInd')}
+async function saveCfgQuiet(){const params={};for(const[k,p]of Object.entries(PD)){const el=document.getElementById('p-'+k);if(!el)continue;if(p.type==='bool')params[k]=el.classList.contains('on');else if(p.type==='list'||p.type==='str')params[k]=el.value;else if(p.type==='int')params[k]=parseInt(el.value);else params[k]=parseFloat(el.value)}
+const ctx=parseInt(document.getElementById('cfgCtx').value)||8196;const crop=Math.min(100,Math.max(5,parseInt(document.getElementById('cfgCrop').value)||95));ctxSize=ctx;cropPct=crop;
+await J('/api/config',{base_url:document.getElementById('cfgH').value.trim(),api_key:document.getElementById('cfgKey').value,model:document.getElementById('cfgM').value.trim(),username:document.getElementById('cfgUser').value.trim()||'User',system_prompt:document.getElementById('cfgSP').value,chat_template:document.getElementById('cfgCT').value,render_template_locally:document.getElementById('cfgRL').classList.contains('on'),is_thinking_model:document.getElementById('cfgTM').classList.contains('on'),context_size:ctx,crop_threshold:crop,think_enabled:document.getElementById('cfgTE').classList.contains('on'),think_visible:document.getElementById('cfgTV').classList.contains('on'),show_stats:document.getElementById('cfgSS').classList.contains('on'),params});document.getElementById('curM').textContent=(document.getElementById('cfgM').value||'NO MODEL').toUpperCase();chkH();updSidebar();showSaveInd('cfgSaveInd');showSaveInd('sampSaveInd')}
 async function rstP(k){const d=await J('/api/reset_param',{key:k});const p=PD[k],nv=d.effective,el=document.getElementById('p-'+k);if(!el)return;if(p.type==='bool'){nv?el.classList.add('on'):el.classList.remove('on')}else if(p.type==='list'){el.value=Array.isArray(nv)?nv.join(', '):''}else{el.value=nv;const vs=document.getElementById('v-'+k);if(vs)vs.textContent=p.type==='float'?parseFloat(nv).toFixed(String(p.step).split('.')[1]?.length||2):nv}const src=k in MD?'model':'default',b=document.getElementById('s-'+k);if(b){b.style.color=src==='model'?'var(--g)':'var(--gk)';b.style.borderColor=b.style.color;b.textContent=src==='model'?'M':'D'}document.getElementById('x-'+k).style.visibility='hidden'}
 async function resetAllP(){await J('/api/reset_all_params');await loadCfg();sM('RESET')}
-async function loadModels(){try{const r=await fetch('/api/models'),d=await r.json();const sel=document.getElementById('cfgM');sel.innerHTML='<option value="">--</option>';d.models.forEach(m=>{const o=document.createElement('option');o.value=m.name;o.textContent=m.name;if(m.name===d.current)o.selected=true;sel.appendChild(o)});
-const g=document.getElementById('mG');if(!d.models.length){g.innerHTML='<div style="padding:5px;color:var(--gd);font-size:9px">No models</div>';return}g.innerHTML='';d.models.forEach(m=>{const di=document.createElement('div');di.className='mi2'+(m.name===d.current?' active':'');di.innerHTML=`<span style="font-weight:700">${m.name}</span><span style="font-size:8px;color:var(--gd)">${m.parameter_size||''} ${m.quantization||''}</span>`;di.onclick=()=>selM(m.name);g.appendChild(di)})}catch{}}
-async function selM(n){const d=await J('/api/select_model',{model:n});document.getElementById('curM').textContent=n.toUpperCase();const sel=document.getElementById('cfgM');for(let o of sel.options)o.selected=(o.value===n);isTM=d.is_thinking_model||0;MD=d.model_defaults||{};await loadCfg();document.getElementById('cfgTpl').textContent=d.template||'(none)';loadModels();document.getElementById('mIS').style.display='block';try{const di=await J('/api/model_info',{model:n});let t='';if(di.details)for(const[k,v]of Object.entries(di.details))t+=`${k}: ${Array.isArray(v)?v.join(', '):v}\n`;document.getElementById('mID').textContent=t;document.getElementById('mIT').textContent=di.template||'(none)';document.getElementById('mIP').textContent=di.parameters_raw||'(none)'}catch{}sM('MODEL: '+n.toUpperCase())}
+async function loadModels(){try{const r=await fetch('/api/models'),d=await r.json();
+const dl=document.getElementById('modelList');if(dl){dl.innerHTML='';d.models.forEach(m=>{const o=document.createElement('option');o.value=m.name;dl.appendChild(o)})}
+const g=document.getElementById('mG');if(!d.models.length){g.innerHTML='<div style="padding:5px;color:var(--gd);font-size:9px">No models returned. Type the model name in System ▸ Connection.</div>';document.getElementById('mID').textContent='No models listed.';return}
+g.innerHTML='';d.models.forEach(m=>{const di=document.createElement('div');di.className='mi2'+(m.name===d.current?' active':'');di.innerHTML=`<span style="font-weight:700">${esc(m.name)}</span>${m.is_thinking?'<span style="font-size:7px;color:var(--o)">◈ THINK</span>':''}`;di.onclick=()=>selM(m.name);g.appendChild(di)});
+document.getElementById('mID').innerHTML=`${d.models.length} model(s) listed<br>Active: <b style="color:var(--g)">${esc(d.current||'—')}</b>`}catch{document.getElementById('mID').textContent='Scan failed — check the endpoint.'}}
+async function selM(n){await saveCfgQuiet();const d=await J('/api/select_model',{model:n});document.getElementById('cfgM').value=n;document.getElementById('curM').textContent=n.toUpperCase();isTM=d.is_thinking_model||0;MD={};await loadCfg();loadModels();sM('MODEL: '+n.toUpperCase()+(d.is_thinking_model?' (thinking)':''))}
 function onMS(n){if(n)selM(n)}
+async function testConn(){const el=document.getElementById('connStat');el.textContent='Testing…';el.style.color='var(--gd)';await saveCfgQuiet();try{const d=await J('/api/test_connection',{});if(d.ok){el.textContent='✓ Connected · '+((d.models||[]).length)+' model(s)';el.style.color='var(--g)';const dl=document.getElementById('modelList');if(dl){dl.innerHTML='';(d.models||[]).forEach(m=>{const o=document.createElement('option');o.value=m;dl.appendChild(o)})}}else{el.textContent='✗ '+(d.error||'Failed');el.style.color='var(--r)'}}catch(e){el.textContent='✗ '+e.message;el.style.color='var(--r)'}chkH()}
 async function saveCfg(){await saveCfgQuiet();sM('APPLIED')}
 function promptSP(){const n=prompt('Preset name:');if(!n)return;saveCfg().then(()=>J('/api/presets/save',{name:n}).then(()=>sM('SAVED')))}
 function showPL(){document.getElementById('plSec').style.display='block';loadPL()}
